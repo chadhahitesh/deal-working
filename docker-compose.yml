@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: khg
+      POSTGRES_PASSWORD: khg
+      POSTGRES_DB: khg_dealdesk
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+  app:
+    build: .
+    depends_on: [db]
+    environment:
+      DATABASE_URL: postgres://khg:khg@db:5432/khg_dealdesk
+      JWT_SECRET: change-this-to-a-long-random-string
+      ADMIN_PASSWORD: ChangeMe@123
+    ports: ["4000:4000"]
+    restart: unless-stopped
+volumes:
+  pgdata:
