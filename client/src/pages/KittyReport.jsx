@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, download } from '../api.js';
-import { inr } from '../fmt.js';
+import { inr, pct } from '../fmt.js';
 
 export default function KittyReport() {
   const [months, setMonths] = useState([]); const [month, setMonth] = useState(''); const [meta, setMeta] = useState(null);
@@ -35,11 +35,11 @@ export default function KittyReport() {
         <thead><tr><th>Model</th><th className="r">Variants</th><th className="r">Lowest max kitty</th><th className="r">Highest max kitty</th></tr></thead>
         <tbody>{summary.map((s) => <tr key={s.m} className="click" onClick={() => setModel(s.m)}><td>{s.m}</td><td className="r">{s.n}</td><td className="r">{inr(s.lo)}</td><td className="r"><b>{inr(s.hi)}</b></td></tr>)}</tbody></table></div>}
       <div className="tbl-wrap"><table className="tbl">
-        <thead><tr><th>Model</th><th>Variant</th><th>Fuel</th><th>Trans.</th><th className="r">Ex-showroom</th><th className="r">DM</th><th className="r">GST on DM</th><th className="r">Insurance diff</th><th className="r">Not covered</th><th className="r">Cash disc.</th><th className="r">Festival disc.</th><th className="r">Other offers</th><th className="r">Max kitty</th><th className="r">Ins. payout</th></tr></thead>
-        <tbody>{shown.map((r) => <tr key={r.id}><td>{r.model}</td><td>{r.variant}</td><td>{r.fuelName}</td><td>{r.trans}</td><td className="r">{inr(r.ex)}</td><td className="r">{inr(r.dm)}</td><td className="r">{inr(r.dmGst)}</td>
+        <thead><tr><th>Model</th><th>Variant</th><th>Fuel</th><th>Trans.</th><th className="r">Ex-showroom</th><th className="r">GST rate</th><th className="r">DM</th><th className="r">GST on DM</th><th className="r">Insurance diff</th><th className="r">Not covered</th><th className="r">Cash disc.</th><th className="r">Festival disc.</th><th className="r">Other offers</th><th className="r">Max kitty</th><th className="r">Ins. payout</th></tr></thead>
+        <tbody>{shown.map((r) => <tr key={r.id}><td>{r.model}</td><td>{r.variant}</td><td>{r.fuelName}</td><td>{r.trans}</td><td className="r">{inr(r.ex)}</td><td className="r">{pct(r.gstr, 0)}</td><td className="r">{inr(r.dm)}</td><td className="r">{inr(r.dmGst)}</td>
           <td className="r">{inr(r.insDiff)}</td><td className="r">{r.uncovered ? '− ' + inr(r.uncovered) : '–'}</td><td className="r">{inr(r.cash)}</td><td className="r">{inr(r.festival)}</td><td className="r">{r.otherOffers ? inr(r.otherOffers) : '–'}</td>
           <td className="r"><b>{inr(r.kitty)}</b></td><td className="r">{inr(r.payout)}</td></tr>)}
-          {rows && !shown.length && <tr><td colSpan={14} className="hint" style={{ padding: 20 }}>No variants match.</td></tr>}</tbody></table></div>
+          {rows && !shown.length && <tr><td colSpan={15} className="hint" style={{ padding: 20 }}>No variants match.</td></tr>}</tbody></table></div>
     </>
   );
 }
