@@ -1,7 +1,7 @@
 import pg from 'pg';
 import 'dotenv/config';
 pg.types.setTypeParser(1700, (v) => (v === null ? null : parseFloat(v))); // NUMERIC -> number
-export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL || 'postgres://khg:khg@localhost:5432/khg_dealdesk' });
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL || 'postgres://khg:khg@localhost:5432/khg_dealdesk', max: Number(process.env.PG_POOL_MAX) || (process.env.VERCEL ? 3 : 10) });
 export const q = (text, params) => pool.query(text, params);
 export async function tx(fn) {
   const c = await pool.connect();

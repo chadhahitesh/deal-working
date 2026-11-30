@@ -1,0 +1,10 @@
+{
+  "installCommand": "npm install && npm --prefix client install",
+  "buildCommand": "npm --prefix client run build",
+  "outputDirectory": "client/dist",
+  "functions": { "api/index.mjs": { "maxDuration": 30, "includeFiles": "shared/**" } },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.mjs" },
+    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+  ]
+}
