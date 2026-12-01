@@ -8,7 +8,7 @@ const camel = (v) => ({ id: v.id, model: v.model, fuel: v.fuel, cc: v.cc, trans:
 export async function engineData() {
   if (cache) return cache;
   const s = Object.fromEntries((await q('SELECT key, value FROM settings')).rows.map((r) => [r.key, r.value]));
-  const schemes = (await q('SELECT * FROM schemes ORDER BY key')).rows;
+  const schemes = (await q('SELECT * FROM schemes ORDER BY sort, key')).rows;
   const variants = (await q('SELECT * FROM variants ORDER BY sort, id')).rows.map(camel);
   cache = { rates: s.rates, schemeCfg: s.scheme_cfg, ewPrices: s.ew_prices, ewPlans: s.ew_plans, schemes, variants };
   return cache;

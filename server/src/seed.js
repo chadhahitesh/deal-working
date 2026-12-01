@@ -22,8 +22,8 @@ export async function seed({ force = false } = {}) {
       [v.model, v.fuel, v.cc, v.trans, v.variant, v.code, v.dpc, v.dm, v.ex, v.sot, v.rmk, v.kit, v.usage, v.seats || 5, v.ewGroup, v.ewFt, v.schemeKey, i++]);
     }
     for (const s of S.schemes) {
-      await c.query('INSERT INTO schemes (key,model,trim,gst,cash,diw,exch,scrap,upg,govt,corp,rur) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
-        [s.key, s.model, s.trim, s.gst, s.cash, s.diw, s.exch, s.scrap, s.upg, s.govt, s.corp, s.rur]);
+      await c.query('INSERT INTO schemes (key,model,trim,gst,cash,diw,exch,scrap,upg,govt,corp,rur,sort,models,fuels,has_any,has_not) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
+        [s.key, s.model, s.trim, s.gst, s.cash, s.diw, s.exch, s.scrap, s.upg, s.govt, s.corp, s.rur, s.sort || 0, s.models || '', s.fuels || '', s.has_any || '', s.has_not || '']);
     }
     for (const a of S.accessories) {
       await c.query('INSERT INTO accessories (model,category,part_no,name,applicable,ndp,mrp,khg,price,margin) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',

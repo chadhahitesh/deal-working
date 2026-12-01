@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 import { q, tx, audit } from '../db.js';
 import { requireAuth, requireRole } from '../auth.js';
 import { invalidate, engineData } from '../data.js';
-import { parseHyundaiPriceList, parseSchemes, parseAccessories, schemesWorkbook } from '../lib/excel.js';
+import { parseHyundaiPriceList, parseSchemes, parseSchemeSettings, parseAccessories, schemesWorkbook } from '../lib/excel.js';
+import { planMapping } from '../lib/schemes.js';
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 const r = Router();
 r.use(requireAuth, requireRole('admin', 'manager'));
@@ -37,34 +38,59 @@ function diffKeys(a = {}, b = {}) {
 
 /* ---------- schemes ---------- */
 r.get('/schemes', async (req, res) => {
-  const rows = (await q('SELECT * FROM schemes ORDER BY model, key')).rows;
+  const rows = (await q('SELECT * FROM schemes ORDER BY sort, key')).rows;
   if (req.query.format === 'xlsx') {
-    const wb = await schemesWorkbook(rows);
+    const cfg = (await q("SELECT value FROM settings WHERE key='scheme_cfg'")).rows[0]?.value || {};
+    const wb = await schemesWorkbook(rows, cfg);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="KHG_Hyundai_Schemes.xlsx"');
+    res.setHeader('Content-Disposition', 'attachment; filename="KHG_Hyundai_Offers_Template.xlsx"');
     await wb.xlsx.write(res); return res.end();
   }
   res.json(rows);
 });
-async function replaceSchemes(rows, userId, how) {
+const SCOLS_DB = ['key', 'model', 'trim', 'gst', 'cash', 'diw', 'exch', 'scrap', 'upg', 'govt', 'corp', 'rur', 'sort', 'models', 'fuels', 'has_any', 'has_not'];
+const TEXT_COLS = ['key', 'model', 'trim', 'models', 'fuels', 'has_any', 'has_not'];
+const mapPreview = async (rows) => {
+  const vars = (await q('SELECT id, model, fuel, variant, scheme_key FROM variants WHERE active ORDER BY sort, id')).rows;
+  const plan = planMapping(rows, vars);
+  return { rules: plan.ruled, counts: plan.counts, unmatched: plan.unmatched, changed: plan.changed.length, changes: plan.changed.slice(0, 400) };
+};
+async function replaceSchemes(rows, userId, how, settings) {
+  rows = rows.map((s, i) => ({ ...s, sort: s.sort ?? i + 1 }));
+  const vars = (await q('SELECT id, model, fuel, variant, scheme_key FROM variants ORDER BY sort, id')).rows;
+  const plan = planMapping(rows, vars);
   await tx(async (c) => {
-    await c.query('DELETE FROM schemes');
-    for (const s of rows) await c.query('INSERT INTO schemes (key,model,trim,gst,cash,diw,exch,scrap,upg,govt,corp,rur) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
-      [s.key, s.model, s.trim, s.gst, s.cash || 0, s.diw || 0, s.exch || 0, s.scrap || 0, s.upg || 0, s.govt || 0, s.corp || 0, s.rur || 0]);
+    await c.query('TRUNCATE schemes');
+    for (const s of rows)
+      await c.query(`INSERT INTO schemes (${SCOLS_DB.join(',')}) VALUES (${SCOLS_DB.map((_, i) => `$${i + 1}`).join(',')})`,
+        SCOLS_DB.map((k) => (TEXT_COLS.includes(k) ? (s[k] ?? '') : Number(s[k]) || 0)));
+    for (const [id, key] of plan.map) await c.query('UPDATE variants SET scheme_key=$1, updated_at=now() WHERE id=$2 AND scheme_key IS DISTINCT FROM $1', [key, id]);
+    if (settings && Object.keys(settings).length) {
+      const cur = (await c.query("SELECT value FROM settings WHERE key='scheme_cfg'")).rows[0]?.value || {};
+      await c.query("INSERT INTO settings (key, value) VALUES ('scheme_cfg',$1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()", [JSON.stringify({ ...cur, ...settings })]);
+    }
   });
-  invalidate(); await audit(userId, 'schemes_replace', 'schemes', null, { how, rows: rows.length });
+  invalidate(); await audit(userId, 'schemes_replace', 'schemes', null, { how, rows: rows.length, remapped: plan.changed.length, unmatched: plan.unmatched.length });
+  return { remapped: plan.changed.length, unmatched: plan.unmatched };
 }
+r.post('/schemes/preview', adminOnly, async (req, res) => {
+  const rows = req.body?.rows; if (!Array.isArray(rows)) return res.status(400).json({ error: 'rows[] required' });
+  res.json(await mapPreview(rows));
+});
 r.put('/schemes', adminOnly, async (req, res) => {
   const rows = req.body?.rows;
   if (!Array.isArray(rows) || rows.some((s) => !s.key)) return res.status(400).json({ error: 'rows[] with key required' });
-  await replaceSchemes(rows, req.user.id, 'edit'); res.json({ ok: true, rows: rows.length });
+  if (new Set(rows.map((s) => s.key)).size !== rows.length) return res.status(400).json({ error: 'Scheme keys must be unique' });
+  res.json({ ok: true, rows: rows.length, ...(await replaceSchemes(rows, req.user.id, 'edit')) });
 });
 r.post('/schemes/upload', adminOnly, upload.single('file'), async (req, res, next) => {
   try {
     const rows = await parseSchemes(req.file.buffer);
     if (!rows.length) return res.status(400).json({ error: 'No scheme rows found' });
-    if (req.query.dryRun === '1') return res.json({ rows });
-    await replaceSchemes(rows, req.user.id, 'upload'); res.json({ ok: true, rows: rows.length });
+    if (new Set(rows.map((s) => s.key)).size !== rows.length) return res.status(400).json({ error: 'Scheme keys must be unique – duplicate keys in the file' });
+    const settings = await parseSchemeSettings(req.file.buffer);
+    if (req.query.dryRun === '1') return res.json({ rows, settings, mapping: await mapPreview(rows) });
+    res.json({ ok: true, rows: rows.length, ...(await replaceSchemes(rows, req.user.id, 'upload', settings)) });
   } catch (e) { next(e); }
 });
 

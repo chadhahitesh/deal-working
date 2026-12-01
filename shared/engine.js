@@ -250,7 +250,7 @@ export function dealCalc(p, inp, data) {
   if (o.exch && o.scrap) flags.push('Exchange OR scrappage, not both (scrappage counted).');
   if (o.upg && !o.exch && !o.scrap) flags.push('Upgrade bonus needs exchange of a listed family.');
   if (inhouse && pass < save) flags.push(`Issue the policy at ${(deff * 100).toFixed(1)}% OD discount (not ${Math.round(pd * 100)}%).`);
-  if (o.diw) flags.push('Festival (Diwali) bonus only for retails 1~13 Nov.');
+  if (o.diw && C.festivalNote) flags.push(C.festivalNote);
   if (o.rur) flags.push('Rural Sambandh: RSO outlet sale + category documents.');
   if (inp.dmPass != null && num(inp.dmPass) > p.dmv) flags.push('DM entered is more than price-list DM – MD approval needed.');
   const target = num(R.dealTarget, 5000);

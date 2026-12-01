@@ -158,3 +158,10 @@ CREATE TABLE IF NOT EXISTS kitty_snapshots (
   saved_by   INTEGER REFERENCES users(id),
   saved_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- offers sheet: each row also carries the rule that maps it onto price-list variants, so a new month's sheet needs no code or Variants-tab edits
+ALTER TABLE schemes ADD COLUMN IF NOT EXISTS sort     INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE schemes ADD COLUMN IF NOT EXISTS models   TEXT;   -- price-list model names, comma separated (blank = no rule)
+ALTER TABLE schemes ADD COLUMN IF NOT EXISTS fuels    TEXT;   -- P, D, C, E comma separated (blank = any)
+ALTER TABLE schemes ADD COLUMN IF NOT EXISTS has_any  TEXT;   -- variant name contains any of these (blank = any)
+ALTER TABLE schemes ADD COLUMN IF NOT EXISTS has_not  TEXT;   -- variant name contains none of these

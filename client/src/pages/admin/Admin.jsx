@@ -58,8 +58,17 @@ function Uploads() {
           {p.newInFile.length > 0 && <p className="hint">New in Hyundai's list (add them under Variants): {p.newInFile.slice(0, 12).map((x) => x.name || x.code).join(', ')}{p.newInFile.length > 12 ? '…' : ''}</p>}
         </div>} />
       <UploadCard title="Hyundai consumer offers (scheme circular)" path="/admin/schemes/upload"
-        hint="Download the current offers from the 'Hyundai offers' tab, change the amounts and upload it back. Replaces all offers."
-        render={(p) => <p className="hint">{p.rows.length} offer rows found: {p.rows.slice(0, 6).map((r) => `${r.key} cash ${r.cash}`).join(' · ')}…</p>} />
+        hint="Fixed template: download it from the 'Hyundai offers' tab, type the new month's amounts (and the model / fuel / variant rule of any new row) and upload it back. Variants are re-mapped to the offer rows automatically – no code change."
+        render={(p) => <div>
+          <div className="chips"><span className="chip">Offer rows <b>{p.rows.length}</b></span>
+            <span className="chip ok">Variants changing offer row <b>{p.mapping?.changed ?? 0}</b></span>
+            <span className={`chip ${p.mapping?.unmatched?.length ? 'bad' : 'ok'}`}>Variants with no offer row <b>{p.mapping?.unmatched?.length ?? 0}</b></span>
+            {p.settings && <span className="chip">Settings sheet read <b>{Object.keys(p.settings).length}</b> fields</span>}</div>
+          {p.mapping?.unmatched?.length > 0 && <p className="hint">No offer row matches: {p.mapping.unmatched.slice(0, 12).map((x) => x.vehicle).join(', ')}{p.mapping.unmatched.length > 12 ? '…' : ''} – they will get no Hyundai offer (key NONE). Add or widen a row's rule.</p>}
+          {p.mapping?.rules === 0 && <p className="hint">This file has no "Price-list models" rules, so variants keep their current offer row (set on the Variants tab).</p>}
+          {p.mapping?.changes?.length > 0 && <div className="tbl-wrap" style={{ maxHeight: 220, marginTop: 10 }}><table className="tbl"><thead><tr><th>Vehicle</th><th>Old row</th><th>New row</th></tr></thead>
+            <tbody>{p.mapping.changes.map((c) => <tr key={c.id}><td>{c.vehicle}</td><td>{c.from || '–'}</td><td>{c.to || '–'}</td></tr>)}</tbody></table></div>}
+        </div>} />
       <UploadCard title="Accessories price list" path="/admin/accessories/upload"
         hint="Columns: Model, Category, Part No, Part Name, Applicable variants, NDP, MRP, KHG price. Replaces accessories for the models in the file. Margin = price / 1.18 – NDP."
         render={(p) => <p className="hint">{p.rows} accessories for {p.models.join(', ')}</p>} />
@@ -67,31 +76,38 @@ function Uploads() {
   );
 }
 
-const SCOLS = [['key', 'Key'], ['model', 'Model'], ['trim', 'Trim group'], ['gst', 'GST'], ['cash', 'Cash'], ['diw', 'Festival'], ['exch', 'Exchange'], ['scrap', 'Scrappage'], ['upg', 'Upgrade'], ['govt', 'Govt'], ['corp', 'Corporate'], ['rur', 'Rural']];
+const TEXT = ['key', 'model', 'trim', 'models', 'fuels', 'has_any', 'has_not'];
+const SCOLS = [['key', 'Key'], ['model', 'Model (circular)'], ['trim', 'Trim group (circular)'], ['models', 'Price-list models'], ['fuels', 'Fuel'], ['has_any', 'Variant contains'], ['has_not', 'Variant excludes'],
+  ['gst', 'GST'], ['cash', 'Cash'], ['diw', 'Festival'], ['exch', 'Exchange'], ['scrap', 'Scrappage'], ['upg', 'Upgrade'], ['govt', 'Govt'], ['corp', 'Corporate'], ['rur', 'Rural']];
 function Schemes() {
   const { isAdmin } = useAuth(); const toast = useToast();
   const [rows, setRows] = useState([]); const [cfg, setCfg] = useState(null);
   const load = () => { api('/admin/schemes').then(setRows); api('/admin/settings/scheme_cfg').then((x) => setCfg(x.value)); };
   useEffect(load, []);
-  const upd = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: ['key', 'model', 'trim'].includes(k) ? v : Number(v) || 0 } : r)));
+  const upd = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: TEXT.includes(k) ? v : v === '' || v === '-' || v.endsWith('.') ? v : Number(v) || 0 } : r)));
   const save = async () => {
-    try { await api('/admin/schemes', { method: 'PUT', body: { rows } }); await api('/admin/settings/scheme_cfg', { method: 'PUT', body: { value: cfg } }); toast('Offers saved'); load(); } catch (e) { toast(e.message); }
+    try {
+      const r = await api('/admin/schemes', { method: 'PUT', body: { rows } }); await api('/admin/settings/scheme_cfg', { method: 'PUT', body: { value: cfg } });
+      toast(`Offers saved · ${r.remapped} variant(s) re-mapped${r.unmatched?.length ? ` · ${r.unmatched.length} without an offer row` : ''}`); load();
+    } catch (e) { toast(e.message); }
   };
   if (!cfg) return null;
   return (
     <section className="card">
       <div className="card-h"><h2>Hyundai consumer offers</h2>
-        <div className="row"><button className="btn" onClick={() => download('/admin/schemes?format=xlsx', 'KHG_Hyundai_Schemes.xlsx')}>Download Excel</button>
-          {isAdmin && <button className="btn" onClick={() => setRows([...rows, { key: 'NEW-KEY', model: '', trim: '', gst: 0.18, cash: 0, diw: 0, exch: 0, scrap: 0, upg: 0, govt: 0, corp: 0, rur: 0 }])}>Add row</button>}
+        <div className="row"><button className="btn" onClick={() => download('/admin/schemes?format=xlsx', 'KHG_Hyundai_Offers_Template.xlsx')}>Download template (Excel)</button>
+          {isAdmin && <button className="btn" onClick={() => setRows([...rows, { key: 'NEW-KEY', model: '', trim: '', models: '', fuels: '', has_any: '', has_not: '', gst: 0.18, cash: 0, diw: 0, exch: 0, scrap: 0, upg: 0, govt: 0, corp: 0, rur: 0 }])}>Add row</button>}
           {isAdmin && <button className="btn primary" onClick={save}>Save</button>}</div></div>
       <div className="grid">
         <div className="field"><label>Include festival bonus in price list?</label><select className="inp" value={cfg.includeDiwali} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, includeDiwali: e.target.value })}><option>Yes</option><option>No</option></select></div>
         <div className="field"><label>HMIL share – cash &amp; festival</label><input className="inp num" value={cfg.share} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, share: Number(e.target.value) || 0 })} /></div>
         <div className="field"><label>HMIL share – exchange, scrappage, upgrade, govt, corporate</label><input className="inp num" value={cfg.share2} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, share2: Number(e.target.value) || 0 })} /></div>
         <div className="field"><label>HMIL share – rural</label><input className="inp num" value={cfg.rshare} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, rshare: Number(e.target.value) || 0 })} /></div>
-        <div className="field"><label>Circular / period text</label><input className="inp" value={cfg.period} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, period: e.target.value })} /></div>
+        <div className="field"><label>Circular / period text</label><input className="inp" value={cfg.period || ''} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, period: e.target.value })} /></div>
+        <div className="field"><label>Festival bonus condition (warning shown when used)</label><input className="inp" value={cfg.festivalNote || ''} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, festivalNote: e.target.value })} /></div>
+        <div className="field"><label>Other conditions of the circular</label><input className="inp" value={cfg.notes || ''} disabled={!isAdmin} onChange={(e) => setCfg({ ...cfg, notes: e.target.value })} /></div>
       </div>
-      <p className="hint" style={{ margin: 0 }}>Amounts are the customer benefit incl. GST. Each variant points to one key (Variants tab → Scheme key).</p>
+      <p className="hint" style={{ margin: 0 }}>Amounts are the customer benefit incl. GST. Each row maps itself to price-list variants by <b>Price-list models</b> (comma separated), <b>Fuel</b> (P, D, C, E – blank = any), <b>Variant contains</b> / <b>excludes</b> (words of the variant name). Rows are tried top to bottom and the first match wins, so keep the specific trims above the "rest of the trims" row. Saving re-maps every variant.</p>
       <div className="tbl-wrap"><table className="tbl"><thead><tr>{SCOLS.map(([, h]) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}>{SCOLS.map(([k]) => <td key={k}><input className="inp" disabled={!isAdmin} value={r[k] ?? ''} onChange={(e) => upd(i, k, e.target.value)} style={{ width: ['model', 'trim'].includes(k) ? 180 : k === 'key' ? 130 : 80 }} /></td>)}</tr>)}</tbody></table></div>
     </section>
