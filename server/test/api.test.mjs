@@ -16,6 +16,8 @@ const venue = cat.variants.find((v) => v.model === 'New Venue' && v.variant === 
 const q = (await call('/deals/quote', { token: admin, method: 'POST', body: { variantId: venue.id, policyDisc: 0.85, discount: 70000, ew: true } })).data;
 ok(q.net === 1133560 && q.margin === 12958 && q.insurancePayout === 8751, `Venue deal matches Excel (net ${q.net}, margin ${q.margin}, payout ${q.insurancePayout})`);
 const ks = q.kittySheet; ok(ks && ks.total === ks.dm + ks.dmGst + ks.insDiff - ks.uncovered + ks.cash + ks.festival + ks.otherOffers && ks.retail === undefined, `kitty sheet total = DM + GST + insurance diff + cash + festival (${ks?.total})`);
+const kr = (await call('/kitty-report', { token: admin })).data.rows;
+ok(kr.length > 200 && kr.every((x) => x.totalWithPayout === x.kitty + x.payout && x.kitty === x.dm + x.dmGst - x.dealerShare + x.insDiff + x.cash + x.festival + x.otherOffers), 'max kitty = DM + GST − dealer share (incl. GST) + insurance diff + offers; total adds payout');
 // sales consultant cannot see margins or change policy discount
 const unique = `sc_test_${Date.now()}`;
 await call('/admin/users', { token: admin, method: 'POST', body: { name: 'Test SC', username: unique, password: 'Test@12345', role: 'sc', branch: 'Chinchwad' } });

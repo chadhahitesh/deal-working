@@ -218,6 +218,9 @@ export function dealCalc(p, inp, data) {
     uncovered: needAfterDm > 0 ? xround(needAfterDm * G1) : 0,
     cash: cashOff, festival: festOff, otherOffers: stot - cashOff - festOff,
   };
+  // gross view for the Max kitty report: full DM + its GST, less the dealer's share of the offers incl. GST (always shown, not only when DM falls short)
+  kittySheet.dmFull = xround(dmAvail); kittySheet.dmFullGst = gstOf(kittySheet.dmFull);
+  kittySheet.dealerShareGst = kittySheet.dmFull + kittySheet.dmFullGst - (kittySheet.dm + kittySheet.dmGst - kittySheet.uncovered);
   kittySheet.total = xround(kittySheet.dm + kittySheet.dmGst + kittySheet.insDiff - kittySheet.uncovered + kittySheet.cash + kittySheet.festival + kittySheet.otherOffers);
 
   // routing the actual discount: offers on invoice, then insurance, then ex-showroom

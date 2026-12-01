@@ -37,16 +37,16 @@ r.get('/pricelist', async (req, res) => {
 });
 
 const KITTY_COLS = [['Model', 'model', 24], ['Variant', 'variant', 30], ['Fuel', 'fuelName', 9], ['Trans.', 'trans', 7], ['Ex-showroom', 'ex', 13], ['GST rate', 'gstr', 9], ['DM (pre-GST)', 'dm', 12], ['GST on DM', 'dmGst', 11],
-  ['Insurance diff vs price list', 'insDiff', 14], ['Dealer share of offers not covered', 'uncovered', 14], ['Cash discount (HMIL)', 'cash', 13], ['Festival discount', 'festival', 12],
-  ['Other offers', 'otherOffers', 11], ['Max kitty', 'kitty', 13], ['Insurance payout (not in kitty)', 'payout', 14]];
+  ['Insurance diff vs price list', 'insDiff', 14], ['Less: dealer share of offers (incl. GST)', 'dealerShare', 14], ['Cash discount (HMIL)', 'cash', 13], ['Festival discount', 'festival', 12],
+  ['Other offers', 'otherOffers', 11], ['MAX KITTY', 'kitty', 14], ['Insurance payout', 'payout', 13], ['TOTAL incl. insurance payout', 'totalWithPayout', 16]];
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 async function kittyRows(festival) {
   const d = await engineData(), list = await pricedList();
   return list.map((p) => {
     const out = dealCalc(p, { reg: 'I', insInHouse: true, offers: { cash: true, diw: festival }, ew: true, sot: true, rmk: true, discount: 0, accessories: [] }, d);
     const k = out.kittySheet;
-    return { id: p.id, model: p.model, variant: p.variant, fuelName: p.fuelName, trans: p.trans, ex: p.ex, gstr: p.gstr, dm: k.dm, dmGst: k.dmGst, insDiff: k.insDiff, uncovered: k.uncovered,
-      cash: k.cash, festival: k.festival, otherOffers: k.otherOffers, kitty: k.total, payout: out.insurancePayout };
+    return { id: p.id, model: p.model, variant: p.variant, fuelName: p.fuelName, trans: p.trans, ex: p.ex, gstr: p.gstr, dm: k.dmFull, dmGst: k.dmFullGst, dealerShare: k.dealerShareGst, insDiff: k.insDiff,
+      cash: k.cash, festival: k.festival, otherOffers: k.otherOffers, kitty: k.total, payout: out.insurancePayout, totalWithPayout: k.total + out.insurancePayout };
   });
 }
 async function saveSnapshot(month, userId) {
@@ -81,10 +81,11 @@ r.get('/kitty-report', mgr, async (req, res) => {
     const wb = new ExcelJS.Workbook(); wb.creator = 'KHG Deal Desk';
     const ws = wb.addWorksheet('Max kitty');
     ws.addRow([`Kundan Hyundai – Max kitty, all models · ${month}`]).font = { bold: true, size: 14, color: { argb: 'FF002C5F' } };
-    ws.addRow([`Figures as at ${new Date(savedAt).toLocaleString('en-IN')} · EW + SOT + RMK on, Hyundai cash scheme${fest ? ' + festival bonus' : ''}, no accessories / finance · insurance payout kept out of the kitty`]).font = { italic: true, size: 9 };
+    ws.addRow([`Figures as at ${new Date(savedAt).toLocaleString('en-IN')} · EW + SOT + RMK on, Hyundai cash scheme${fest ? ' + festival bonus' : ''}, no accessories / finance · max kitty excludes the insurance payout; the last column adds it`]).font = { italic: true, size: 9 };
     const h = ws.addRow(KITTY_COLS.map((c) => c[0]));
-    h.eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF002C5F' } }; c.alignment = { wrapText: true, vertical: 'middle' }; }); h.height = 42;
-    rows.forEach((x) => ws.addRow(KITTY_COLS.map((c) => x[c[1]] ?? '')));
+    h.eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF002C5F' } }; c.alignment = { wrapText: true, vertical: 'middle' }; }); h.height = 42; h.getCell(14).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBF8F00' } }; h.getCell(16).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF548235' } };
+    rows.forEach((x) => { const row = ws.addRow(KITTY_COLS.map((c) => (c[1] === 'totalWithPayout' ? x.totalWithPayout ?? x.kitty + x.payout : x[c[1]] ?? '')));
+      [14, 16].forEach((i) => { const c = row.getCell(i); c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: i === 14 ? 'FFFFF2CC' : 'FFE2EFDA' } }; }); });
     KITTY_COLS.forEach((c, i) => { ws.getColumn(i + 1).width = c[2]; if (i > 3) ws.getColumn(i + 1).numFmt = c[1] === 'gstr' ? '0%' : '#,##,##0;(#,##,##0);-'; });
     ws.views = [{ state: 'frozen', ySplit: 3, xSplit: 2 }]; ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: KITTY_COLS.length } };
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

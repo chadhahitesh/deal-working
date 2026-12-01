@@ -125,3 +125,7 @@ table.tbl { border-collapse: collapse; width: 100%; font-size: 13px; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 6px; z-index: 99; }
 .login { min-height: 100vh; display: grid; place-items: center; }
 .login .card { width: min(380px, 92vw); }
+/* Max kitty report: highlighted columns */
+.tbl th.hl-k { background: #bf8f00; color: #fff; } .tbl td.hl-k { background: #fff2cc; color: #1a1a1a; }
+.tbl th.hl-t { background: #548235; color: #fff; } .tbl td.hl-t { background: #e2efda; color: #1a1a1a; }
+@media (prefers-color-scheme: dark) { .tbl td.hl-k { background: #4a3b0a; color: #fff; } .tbl td.hl-t { background: #1f3a1a; color: #fff; } }
